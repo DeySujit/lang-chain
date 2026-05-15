@@ -1,43 +1,209 @@
+# from typing import TypedDict, Annotated
+
+# from dotenv import load_dotenv
+
+# load_dotenv()
+
+# from langchain_core.messages import BaseMessage, HumanMessage
+# from langgraph.graph import END, StateGraph
+# from langgraph.graph.message import add_messages
+
+# from chains import generate_chain, reflect_chain
+
+# print("CODE IS EXECUTING:......")
+# class MessageGraph(TypedDict):
+#     messages: Annotated[list[BaseMessage], add_messages]
+
+
+# REFLECT = "reflect"
+# GENERATE = "generate"
+
+
+# def generation_node(state: MessageGraph):
+#     return {"messages": [generate_chain.invoke({"messages": state["messages"]})]}
+
+
+# def reflection_node(state: MessageGraph):
+#     res = reflect_chain.invoke({"messages": state["messages"]})
+#     return {"messages": [HumanMessage(content=res.content)]}
+
+
+# builder = StateGraph(state_schema=MessageGraph)
+# builder.add_node(GENERATE, generation_node)
+# builder.add_node(REFLECT, reflection_node)
+# builder.set_entry_point(GENERATE)
+
+
+# def should_continue(state: MessageGraph):
+#     if len(state["messages"]) > 6:
+#         return END
+#     return REFLECT
+
+
+# builder.add_conditional_edges(GENERATE, should_continue)
+# builder.add_edge(REFLECT, GENERATE)
+
+# graph = builder.compile()
+# print(graph.get_graph().draw_mermaid())
+# graph.get_graph().print_ascii()
+
+# if __name__ == "__main__":
+#     print("Hello LangGraph")
+#     inputs = {
+#         "messages": [
+#             HumanMessage(
+#                 content="""Make this tweet better:"
+#                                     @LangChainAI
+#             — newly Tool Calling feature is seriously underrated.
+
+#             After a long wait, it's  here- making the implementation of agents across different models with function calling - super easy.
+
+#             Made a video covering their newest blog post
+
+#                                   """
+#             )
+#         ]
+#     }
+#     response = graph.invoke(inputs)
+#     print(response)
+
+
+# =========================
+# main.py
+# =========================
+
+from typing import TypedDict, Annotated
+
 from dotenv import load_dotenv
-from langchain_core.prompts import PromptTemplate
-from langchain_openai import ChatOpenAI
-from langchain_ollama import ChatOllama
-from langchain_groq import ChatGroq
 
 load_dotenv()
 
+from langchain_core.messages import (
+    BaseMessage,
+    HumanMessage,
+    AIMessage,
+)
 
-def main():
-    print("Hello from langchain-course!")
-    information = """
-    Elon Reeve Musk FRS (/ˈiːlɒn/ EE-lon; born June 28, 1971) is a businessman, known for his leadership of Tesla, SpaceX, X (formerly Twitter), and the Department of Government Efficiency (DOGE). Musk has been the wealthiest person in the world since 2021; as of May 2025, Forbes estimates his net worth to be US$424.7 billion.
+from langgraph.graph import END, StateGraph
+from langgraph.graph.message import add_messages
 
-Born to a wealthy family in Pretoria, South Africa, Musk emigrated in 1989 to Canada. He received bachelor's degrees from the University of Pennsylvania in 1997 before moving to California, United States, to pursue business ventures. In 1995, Musk co-founded the software company Zip2. Following its sale in 1999, he co-founded X.com, an online payment company that later merged to form PayPal, which was acquired by eBay in 2002. That year, Musk also became an American citizen.
+from chains import generate_chain, reflect_chain
 
-In 2002, Musk founded the space technology company SpaceX, becoming its CEO and chief engineer; the company has since led innovations in reusable rockets and commercial spaceflight. Musk joined the automaker Tesla as an early investor in 2004 and became its CEO and product architect in 2008; it has since become a leader in electric vehicles. In 2015, he co-founded OpenAI to advance artificial intelligence (AI) research but later left; growing discontent with the organization's direction and their leadership in the AI boom in the 2020s led him to establish xAI. In 2022, he acquired the social network Twitter, implementing significant changes and rebranding it as X in 2023. His other businesses include the neurotechnology company Neuralink, which he co-founded in 2016, and the tunneling company the Boring Company, which he founded in 2017.
 
-Musk was the largest donor in the 2024 U.S. presidential election, and is a supporter of global far-right figures, causes, and political parties. In early 2025, he served as senior advisor to United States president Donald Trump and as the de facto head of DOGE. After a public feud with Trump, Musk left the Trump administration and announced he was creating his own political party, the America Party.
+# =========================
+# STATE
+# =========================
 
-Musk's political activities, views, and statements have made him a polarizing figure, especially following the COVID-19 pandemic. He has been criticized for making unscientific and misleading statements, including COVID-19 misinformation and promoting conspiracy theories, and affirming antisemitic, racist, and transphobic comments. His acquisition of Twitter was controversial due to a subsequent increase in hate speech and the spread of misinformation on the service. His role in the second Trump administration attracted public backlash, particularly in response to DOGE.
-    """
+class MessageGraph(TypedDict):
+    messages: Annotated[list[BaseMessage], add_messages]
 
-    summary_template = """
-    given the information {information} about a person I want you to create:
-    1. A short summary
-    2. two interesting facts about them
-    """
 
-    summary_prompt_template = PromptTemplate(
-        input_variables=["information"], template=summary_template
+REFLECT = "reflect"
+GENERATE = "generate"
+
+
+# =========================
+# GENERATION NODE
+# =========================
+
+def generation_node(state: MessageGraph):
+
+    response = generate_chain.invoke(
+        {
+            "messages": state["messages"][-4:]
+        }
     )
 
-    # llm = ChatOllama(temperature=0, model="gemma3:270m")
-    # llm = ChatOpenAI(temperature=0, model="gpt-5")
-    llm = ChatGroq(temperature=0, model="openai/gpt-oss-120b")
-    chain = summary_prompt_template | llm
+    return {
+        "messages": [
+            AIMessage(content=response.content)
+        ]
+    }
 
-    response = chain.invoke(input={"information": information})
-    print(response.content)
+
+# =========================
+# REFLECTION NODE
+# =========================
+
+def reflection_node(state: MessageGraph):
+
+    response = reflect_chain.invoke(
+        {
+            "messages": state["messages"][-4:]
+        }
+    )
+
+    return {
+        "messages": [
+            HumanMessage(content=response.content)
+        ]
+    }
+
+
+# =========================
+# GRAPH
+# =========================
+
+builder = StateGraph(MessageGraph)
+
+builder.add_node(GENERATE, generation_node)
+builder.add_node(REFLECT, reflection_node)
+
+builder.set_entry_point(GENERATE)
+
+
+# =========================
+# STOP CONDITION
+# =========================
+
+def should_continue(state: MessageGraph):
+
+    # limit iterations
+    if len(state["messages"]) >= 4:
+        return END
+
+    return REFLECT
+
+
+builder.add_conditional_edges(
+    GENERATE,
+    should_continue
+)
+
+builder.add_edge(
+    REFLECT,
+    GENERATE
+)
+
+graph = builder.compile()
+
+
+# =========================
+# MAIN
+# =========================
 
 if __name__ == "__main__":
-    main()
+
+    inputs = {
+        "messages": [
+            HumanMessage(
+                content="""
+Make this tweet better:
+
+@LangChainAI's new Tool Calling feature is underrated.
+
+It makes building agents across multiple LLMs dramatically easier.
+
+I made a full video breaking it down.
+                """
+            )
+        ]
+    }
+
+    response = graph.invoke(inputs)
+
+    print("\nFINAL RESPONSE:\n")
+
+    for m in response["messages"]:
+        print("\n-----------------\n")
+        print(m.content)
